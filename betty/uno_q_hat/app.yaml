@@ -1,0 +1,12 @@
+# app.yaml: Betty, the walkie-talkie unicorn (hat node, Arduino Uno Q).
+
+name: Betty
+
+icon: 🦄
+
+description: "Walkie-talkie unicorn: voice messages to family, local LLM, phone web app on port 7000"
+
+# Port 7000 serves the phone web app (python/web.py).
+ports: [7000]
+
+bricks: []

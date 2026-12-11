@@ -11,6 +11,7 @@ Open this folder (`~/ME193`) in VS Code to see everything at once.
 |---|---|
 | `lego-single-motor/` | Day 2 – Python script that spins a single LEGO Education motor over BLE (`legoeducation` library) |
 | `P1-Pose-Race/` | **P1: Pose Race** – drive a LEGO car by moving your arms. MediaPipe pose tracking over BLE, plus a pose classifier trained on your own recordings |
+| `finger-lock/` | **Finger Lock** – a safe that unlocks when you show a 3-number finger code to a camera. PyTorch CNN trained from scratch, then moved to the UnoQ |
 | `lego-docs/` | Reference clone of <https://github.com/LEGO/LEGOEducation> – API docs + official examples (gitignored) |
 
 ## Notes

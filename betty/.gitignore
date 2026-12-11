@@ -1,0 +1,10 @@
+.venv/
+esp32_plushie/secrets.h
+uno_q_hat/models/
+uno_q_hat/voices/
+.cache/
+__pycache__/
+.pytest_cache/
+uno_q_hat/.betty_data/
+uno_q_hat/certs/
+.venv-voice/

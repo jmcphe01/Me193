@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffe3f1">
+<title>Betty's Mailbox</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦄</text></svg>">
+<style>
+  :root {
+    --ink: #3b2d4a; --soft: #7a6a8a; --card: #ffffffee; --shadow: 0 6px 20px #8a5aa522;
+    --pink: #ff7eb6; --purple: #a77bff; --radius: 22px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    background: linear-gradient(160deg, #ffe3f1 0%, #e9e1ff 45%, #dff4ff 100%) fixed;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  main { max-width: 520px; margin: 0 auto; padding: 18px 18px 120px; }
+  header { display: flex; align-items: center; gap: 12px; margin: 6px 0 18px; }
+  header .logo { font-size: 44px; filter: drop-shadow(0 3px 4px #a77bff55); }
+  header h1 { font-size: 26px; margin: 0; line-height: 1.1; }
+  header .sub { font-size: 14px; color: var(--soft); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #c7bfd1; display: inline-block; }
+  .dot.on { background: #4cd17a; box-shadow: 0 0 0 3px #4cd17a33; }
+  .iconbtn {
+    margin-left: auto; border: 0; background: var(--card); width: 46px; height: 46px; border-radius: 50%;
+    font-size: 22px; box-shadow: var(--shadow); cursor: pointer;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .folder {
+    position: relative; border: 0; border-radius: var(--radius); padding: 22px 14px 18px; cursor: pointer;
+    color: white; text-align: left; min-height: 150px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; justify-content: flex-end; font: inherit;
+    transition: transform .12s;
+  }
+  .folder:active { transform: scale(.96); }
+  .folder .tab { position: absolute; top: -10px; left: 18px; width: 60px; height: 20px; border-radius: 10px 10px 0 0; background: inherit; filter: brightness(.92); }
+  .folder .av { font-size: 34px; font-weight: 800; width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: #ffffff40; margin-bottom: 10px; }
+  .folder .nm { font-size: 22px; font-weight: 800; text-shadow: 0 1px 2px #0002; }
+  .folder .ct { font-size: 14px; opacity: .92; }
+  .badge {
+    position: absolute; top: 12px; right: 12px; background: white; color: #e0457b; font-weight: 800;
+    border-radius: 999px; padding: 4px 10px; font-size: 14px; box-shadow: 0 2px 6px #0002;
+    animation: pop .5s ease;
+  }
+  @keyframes pop { 0% { transform: scale(.4); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+  .back { border: 0; background: var(--card); border-radius: 999px; padding: 10px 16px; font: inherit; font-weight: 700; box-shadow: var(--shadow); cursor: pointer; color: var(--ink); }
+  .who { display: flex; align-items: center; gap: 12px; margin: 14px 0 18px; }
+  .who .av { width: 54px; height: 54px; border-radius: 18px; display: grid; place-items: center; color: white; font-size: 28px; font-weight: 800; }
+  .who h2 { margin: 0; font-size: 24px; }
+  .who p { margin: 2px 0 0; color: var(--soft); font-size: 14px; }
+  .list { display: flex; flex-direction: column; gap: 12px; }
+  .msg { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 20px; padding: 12px 14px; box-shadow: var(--shadow); max-width: 88%; }
+  .msg.kid { align-self: flex-start; border-bottom-left-radius: 6px; }
+  .msg.me { align-self: flex-end; border-bottom-right-radius: 6px; background: #fff7fc; }
+  .msg .play { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 0; color: white; font-size: 20px; cursor: pointer; box-shadow: 0 3px 8px #0002; }
+  .msg .meta { font-size: 13px; color: var(--soft); }
+  .msg .ttl { font-weight: 800; font-size: 16px; }
+  .msg .new { color: #e0457b; font-weight: 800; }
+  .msg .del { margin-left: auto; border: 0; background: none; font-size: 18px; color: #c4b6d3; cursor: pointer; }
+  .empty { text-align: center; color: var(--soft); padding: 30px 10px; background: #ffffff88; border-radius: var(--radius); }
+  .empty .big { font-size: 48px; }
+  .recbar { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 18px calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, #ffffffcc 30%); }
+  .recbar .inner { max-width: 520px; margin: 0 auto; display: flex; align-items: center; justify-content: center; gap: 14px; }
+  .rec {
+    width: 84px; height: 84px; border-radius: 50%; border: 6px solid white; font-size: 32px; color: white; cursor: pointer;
+    background: radial-gradient(circle at 35% 30%, #ff9cc9, #ff4f93); box-shadow: 0 8px 22px #ff4f9355;
+  }
+  .rec.on { animation: pulse 1.2s infinite; background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 #ff3b3b66; } 70% { box-shadow: 0 0 0 22px #ff3b3b00; } 100% { box-shadow: 0 0 0 0 #ff3b3b00; } }
+  .reclabel { font-weight: 800; min-width: 120px; }
+  .reclabel small { display: block; font-weight: 600; color: var(--soft); }
+  .pill { border: 0; border-radius: 999px; padding: 12px 18px; font: inherit; font-weight: 800; cursor: pointer; box-shadow: var(--shadow); }
+  .pill.go { background: linear-gradient(135deg, var(--pink), var(--purple)); color: white; }
+  .pill.no { background: white; color: var(--ink); }
+  .card { background: var(--card); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); margin-bottom: 16px; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .row + .row { margin-top: 10px; }
+  input[type=text] { flex: 1; border: 2px solid #eadff5; border-radius: 14px; padding: 12px 14px; font: inherit; font-size: 16px; color: var(--ink); background: white; }
+  .chip { width: 30px; height: 30px; border-radius: 10px; flex: none; }
+  .toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); background: var(--ink); color: white; padding: 10px 18px; border-radius: 999px; font-weight: 700; z-index: 9; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .hint { font-size: 13px; color: var(--soft); margin-top: 8px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">🦄</div>
+    <div>
+      <h1>Betty's Mailbox</h1>
+      <div class="sub"><span id="dot" class="dot"></span><span id="status">connecting…</span></div>
+    </div>
+    <button class="iconbtn" id="gear" title="People">⚙️</button>
+  </header>
+
+  <section id="home">
+    <div class="grid" id="folders"></div>
+  </section>
+
+  <section id="chat" class="hidden">
+    <button class="back" id="back">← Folders</button>
+    <div class="who"><div class="av" id="cav"></div><div><h2 id="cname"></h2><p>Messages with Betty</p></div></div>
+    <div class="list" id="msgs"></div>
+  </section>
+
+  <section id="settings" class="hidden">
+    <button class="back" id="back2">← Folders</button>
+    <h2 style="margin:18px 0 12px">People Betty can message</h2>
+    <div class="card" id="people"></div>
+    <div class="card">
+      <div class="row"><input type="text" id="newname" maxlength="16" placeholder="Add someone (e.g. Grandma)"><button class="pill go" id="add">Add</button></div>
+      <div class="hint">Betty learns new names right away. Kids can say “send Grandma a message”.</div>
+    </div>
+  </section>
+</main>
+
+<div class="recbar hidden" id="recbar">
+  <div class="inner">
+    <div id="recidle" class="row">
+      <button class="rec" id="rec" aria-label="Record">🎙️</button>
+      <div class="reclabel" id="reclabel">Tap to talk<small>Betty will play it</small></div>
+    </div>
+    <div id="recdone" class="row hidden">
+      <button class="pill no" id="redo">↺ Redo</button>
+      <button class="pill no" id="preview">▶ Listen</button>
+      <button class="pill go" id="send">Send 💌</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let state = { contacts: [], betty: {} }, current = null, player = new Audio(), lastMsgs = "";
+
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2200); }
+async function api(path, opts) { const r = await fetch(path, opts); const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || r.statusText); return j; }
+function show(id) { for (const s of ["home", "chat", "settings"]) $(s).classList.toggle("hidden", s !== id); $("recbar").classList.toggle("hidden", id !== "chat"); }
+function initial(n) { return (n || "?").trim()[0].toUpperCase(); }
+function ago(t) { const s = Date.now() / 1000 - t; if (s < 60) return "just now"; if (s < 3600) return Math.floor(s / 60) + " min ago"; if (s < 86400) return Math.floor(s / 3600) + " h ago"; return new Date(t * 1000).toLocaleDateString(); }
+
+const STATES = { IDLE: "Betty is here", THINKING: "Betty is thinking…", ANNOUNCING: "Betty is telling the news!", OFFLINE: "Betty is asleep", BOOTING: "Betty is waking up…" };
+function statusText(b) {
+  const s = (b.state || "").split(":")[0];
+  if (s === "BOOTING" && b.boot) return `Betty is waking up… ${Math.round(b.boot.progress * 100)}%` + (b.boot.eta_s ? ` (~${Math.ceil(b.boot.eta_s / 10) * 10}s)` : "");
+  if (s === "RECORDING") return "Betty is recording a message…";
+  if (s === "EXECUTING" || s === "REACTING") return "Betty is busy";
+  return STATES[s] || "Betty is here";
+}
+
+async function refresh() {
+  try {
+    state = await api("/api/state");
+    $("dot").classList.add("on"); $("status").textContent = statusText(state.betty);
+  } catch (e) { $("dot").classList.remove("on"); $("status").textContent = "can't reach Betty"; return; }
+  renderFolders();
+  if (current && !$("chat").classList.contains("hidden")) loadMsgs();
+  if (!$("settings").classList.contains("hidden") && document.activeElement !== $("newname")) renderPeople();
+}
+
+let lastFolders = "";
+function renderFolders() {
+  const key = JSON.stringify(state.contacts); if (key === lastFolders) return; lastFolders = key;
+  const f = $("folders"); f.innerHTML = "";
+  for (const c of state.contacts) {
+    const b = document.createElement("button");
+    b.className = "folder"; b.style.background = `linear-gradient(150deg, ${c.color}, ${shade(c.color)})`;
+    b.innerHTML = `<span class="tab"></span>${c.new_from_kid ? `<span class="badge">${c.new_from_kid} new</span>` : ""}
+      <span class="av">${initial(c.name)}</span><span class="nm"></span>
+      <span class="ct">${c.count ? c.count + " message" + (c.count > 1 ? "s" : "") : "No messages yet"}</span>`;
+    b.querySelector(".nm").textContent = c.name;
+    b.onclick = () => openContact(c.id);
+    f.appendChild(b);
+  }
+  if (!state.contacts.length) f.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="big">📭</div>Add someone with ⚙️</div>`;
+}
+function shade(hex) { const n = parseInt(hex.slice(1), 16); const k = .78; return `rgb(${(n >> 16) * k | 0},${(n >> 8 & 255) * k | 0},${(n & 255) * k | 0})`; }
+
+function openContact(id) {
+  current = state.contacts.find(c => c.id === id); if (!current) return;
+  $("cname").textContent = current.name; $("cav").textContent = initial(current.name);
+  $("cav").style.background = current.color; $("rec").style.background = "";
+  lastMsgs = ""; show("chat"); loadMsgs(); resetRec();
+  $("reclabel").innerHTML = `Tap to talk<small>Betty plays it for your kid</small>`;
+}
+
+async function loadMsgs() {
+  const j = await api("/api/messages?contact=" + encodeURIComponent(current.id)).catch(() => null); if (!j) return;
+  const key = JSON.stringify(j.messages); if (key === lastMsgs) return; lastMsgs = key;
+  const list = $("msgs"); list.innerHTML = "";
+  if (!j.messages.length) { list.innerHTML = `<div class="empty"><div class="big">💌</div>No messages yet.<br>Tap the button to send one to Betty!</div>`; return; }
+  for (const m of j.messages.slice().reverse()) {
+    const kid = m.direction === "to", el = document.createElement("div");
+    el.className = "msg " + (kid ? "kid" : "me");
+    const meta = kid ? (m.heard ? "" : `<span class="new">● New</span> · `) : (m.heard ? "✓ Betty played it · " : "Waiting for Betty · ");
+    el.innerHTML = `<button class="play" style="background:${kid ? current.color : "#a77bff"}">▶</button>
+      <div><div class="ttl">${kid ? "🦄 From your kid" : "You sent"}</div><div class="meta">${meta}${m.seconds || "?"} s · ${ago(m.created)}</div></div>
+      <button class="del" title="Delete">✕</button>`;
+    el.querySelector(".play").onclick = e => play(m, e.currentTarget);
+    el.querySelector(".del").onclick = async () => { if (confirm("Delete this message?")) { await api("/api/messages/" + m.id, { method: "DELETE" }); lastMsgs = ""; refresh(); } };
+    list.appendChild(el);
+  }
+}
+
+function play(m, btn) {
+  if (!player.paused && player.dataset.id === m.id) { player.pause(); btn.textContent = "▶"; return; }
+  document.querySelectorAll(".play").forEach(b => b.textContent = "▶");
+  player.src = "/api/audio/" + m.id + ".wav"; player.dataset.id = m.id; player.play().catch(e => toast("Can't play: " + e.message));
+  btn.textContent = "⏸"; player.onended = () => btn.textContent = "▶";
+  if (m.direction === "to" && !m.heard) api("/api/messages/" + m.id + "/heard", { method: "POST" }).then(() => { lastMsgs = ""; refresh(); });
+}
+
+// ---- recording on the phone: raw PCM -> 16 kHz mono WAV (no codecs needed) ----
+let rec = null, wavBlob = null;
+async function startRec() {
+  if (!navigator.mediaDevices?.getUserMedia) { toast("Recording needs the https:// page"); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
+    proc.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    src.connect(proc); proc.connect(ctx.destination);
+    rec = { stream, ctx, proc, src, chunks, t0: Date.now() };
+    $("rec").classList.add("on"); $("rec").textContent = "⏹";
+    rec.timer = setInterval(() => { const s = (Date.now() - rec.t0) / 1000; $("reclabel").innerHTML = `Recording… ${s.toFixed(0)} s<small>tap to stop</small>`; if (s >= 60) stopRec(); }, 200);
+  } catch (e) { toast("Microphone blocked: " + e.message); }
+}
+function stopRec() {
+  if (!rec) return;
+  clearInterval(rec.timer); rec.proc.disconnect(); rec.src.disconnect(); rec.stream.getTracks().forEach(t => t.stop());
+  const rate = rec.ctx.sampleRate; rec.ctx.close();
+  const n = rec.chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n); let o = 0;
+  for (const c of rec.chunks) { all.set(c, o); o += c.length; }
+  wavBlob = toWav(all, rate, 16000); rec = null;
+  $("rec").classList.remove("on"); $("rec").textContent = "🎙️";
+  $("recidle").classList.add("hidden"); $("recdone").classList.remove("hidden");
+}
+function toWav(input, inRate, outRate) {
+  const ratio = inRate / outRate, n = Math.floor(input.length / ratio), pcm = new Int16Array(n);
+  let peak = 0.0001; for (const v of input) peak = Math.max(peak, Math.abs(v));
+  const gain = Math.min(0.95 / peak, 8);                       // phone mics are quiet: normalize
+  for (let i = 0; i < n; i++) {
+    let s = 0, a = Math.floor(i * ratio), b = Math.min(input.length, Math.floor((i + 1) * ratio));
+    for (let j = a; j < b; j++) s += input[j]; s = (s / Math.max(1, b - a)) * gain;
+    pcm[i] = Math.max(-1, Math.min(1, s)) * 32767;
+  }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, outRate, true); v.setUint32(28, outRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, "data"); v.setUint32(40, pcm.length * 2, true); new Int16Array(buf, 44).set(pcm);
+  return new Blob([buf], { type: "audio/wav" });
+}
+function resetRec() { wavBlob = null; $("recidle").classList.remove("hidden"); $("recdone").classList.add("hidden"); $("reclabel").innerHTML = `Tap to talk<small>Betty plays it for your kid</small>`; }
+
+$("rec").onclick = () => rec ? stopRec() : startRec();
+$("redo").onclick = resetRec;
+$("preview").onclick = () => { if (wavBlob) { player.src = URL.createObjectURL(wavBlob); player.play(); } };
+$("send").onclick = async () => {
+  if (!wavBlob) return; $("send").disabled = true;
+  try { await api("/api/send?contact=" + encodeURIComponent(current.id), { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wavBlob }); toast("Sent to Betty! 💌"); resetRec(); lastMsgs = ""; refresh(); }
+  catch (e) { toast("Couldn't send: " + e.message); }
+  $("send").disabled = false;
+};
+
+// ---- people ----
+function renderPeople() {
+  const p = $("people"); p.innerHTML = "";
+  for (const c of state.contacts) {
+    const r = document.createElement("div"); r.className = "row";
+    r.innerHTML = `<span class="chip" style="background:${c.color}"></span><b style="flex:1"></b><button class="pill no">Remove</button>`;
+    r.querySelector("b").textContent = c.name;
+    r.querySelector("button").onclick = async () => { if (confirm(`Remove ${c.name} and their messages?`)) { await api("/api/contacts/" + encodeURIComponent(c.id), { method: "DELETE" }).catch(e => toast(e.message)); refresh(); } };
+    p.appendChild(r);
+  }
+  if (!state.contacts.length) p.textContent = "Nobody yet.";
+}
+$("add").onclick = async () => {
+  const name = $("newname").value.trim(); if (!name) return;
+  try { await api("/api/contacts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) }); $("newname").value = ""; toast(`Added ${name}!`); refresh(); }
+  catch (e) { toast(e.message); }
+};
+$("gear").onclick = () => { show("settings"); renderPeople(); };
+$("back").onclick = $("back2").onclick = () => { current = null; player.pause(); show("home"); refresh(); };
+
+show("home"); refresh(); setInterval(refresh, 4000);
+</script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+{
+    "python.defaultInterpreterPath": "${workspaceFolder}/ME193-Robotics/Public stuff/Controls/.venv/bin/python"
+}

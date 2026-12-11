@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Betty · live debug</title>
+<style>
+  :root {
+    --bg: #0d0f17; --panel: #151927; --panel2: #1b2032; --line: #262c42;
+    --text: #e8eaf4; --dim: #8b91ad; --faint: #565d7a;
+    --pink: #ff7eb6; --purple: #b18cff; --blue: #6cb8ff; --teal: #4fe0c0;
+    --green: #6ee38f; --yellow: #ffd166; --orange: #ff9f5a; --red: #ff6b7d;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 18px;
+    border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(13,15,23,.92);
+    backdrop-filter: blur(8px); z-index: 5; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: .2px; }
+  header h1 span { color: var(--pink); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px;
+    background: var(--panel2); color: var(--dim); font-size: 12px; border: 1px solid var(--line); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .ok .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .bad .dot { background: var(--red); }
+  .warn .dot { background: var(--yellow); }
+  #state { font-weight: 600; }
+  #cmdform { margin-left: auto; display: flex; gap: 6px; }
+  #cmdform input { background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 6px 10px; width: 280px; font: inherit; }
+  #cmdform button, .btn { background: linear-gradient(135deg, var(--pink), var(--purple)); border: 0;
+    color: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+  main { display: grid; gap: 12px; padding: 12px; grid-template-columns: 1.15fr 1.25fr .8fr; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+    min-width: 0; position: relative; }
+  .panel h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px;
+    color: var(--dim); display: flex; align-items: center; gap: 8px; }
+  .panel h2 .tag { margin-left: auto; text-transform: none; letter-spacing: 0; }
+  .wide { grid-column: 1 / -1; }
+  .span2 { grid-column: span 2; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .col > .panel.grow { flex: 1; display: flex; flex-direction: column; }
+  .col > .panel.grow > .list { flex: 1; max-height: none; min-height: 90px; }
+  canvas { display: block; width: 100%; }
+  #wave { height: 120px; } #meter { height: 54px; } #tokchart { height: 110px; } #imuchart { height: 90px; }
+  .sub { color: var(--dim); font-size: 12px; }
+  .mono { font-family: var(--mono); }
+  .badge { padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; background: var(--panel2);
+    color: var(--dim); }
+  .b-listening { background: #1d3a2c; color: var(--green); }
+  .b-hearing { background: #3a1d33; color: var(--pink); }
+  .b-transcribing { background: #2c2648; color: var(--purple); }
+  .b-deaf { background: #2a2a33; color: var(--faint); }
+  .b-awake { background: #3a331d; color: var(--yellow); }
+  .list { max-height: 170px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+  .row { display: flex; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: 6px; background: var(--panel2); }
+  .row .time { color: var(--faint); font-family: var(--mono); font-size: 11px; flex: none; }
+  .row .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .chip { font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 700; flex: none; text-transform: uppercase; }
+  .c-sent { background: #1d3a2c; color: var(--green); } .c-ignored { background: #2a2a33; color: var(--faint); }
+  .c-wake_only { background: #3a331d; color: var(--yellow); } .c-noise { background: #2a2a33; color: var(--faint); }
+
+  /* pipeline */
+  #flow { display: flex; align-items: stretch; gap: 0; margin: 4px 0 10px; }
+  .node { flex: 1; text-align: center; padding: 8px 4px; border-radius: 10px; background: var(--panel2);
+    border: 1px solid var(--line); transition: all .25s; position: relative; min-width: 0; }
+  .node b { display: block; font-size: 12px; } .node small { color: var(--faint); font-size: 10.5px; display: block;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .arrow { width: 14px; flex: none; align-self: center; text-align: center; color: var(--faint); }
+  .node.active { border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow), 0 0 18px rgba(255,209,102,.25); }
+  .node.done { border-color: #2f6b47; background: #17271f; } .node.done small { color: var(--green); }
+  .node.skip { opacity: .35; } .node.fail { border-color: var(--red); background: #2b171c; }
+  .node.fail small { color: var(--red); }
+  #cmdnow { font-size: 15px; font-weight: 600; margin-bottom: 6px; min-height: 21px; }
+  #cmdnow .src { font-size: 11px; color: var(--faint); font-weight: 400; margin-left: 6px; }
+  #plancards { display: flex; flex-wrap: wrap; gap: 6px; }
+  .skill { background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 6px 9px; font-size: 12px; }
+  .skill b { color: var(--blue); } .skill.run { border-color: var(--yellow); } .skill.ok { border-color: #2f6b47; }
+  .skill.err { border-color: var(--red); } .skill .args { color: var(--dim); font-family: var(--mono); font-size: 11px; }
+
+  /* mouth */
+  #matrix { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; padding: 10px; background: #07080d;
+    border-radius: 12px; border: 1px solid var(--line); max-width: 250px; margin: 0 auto; }
+  .px { aspect-ratio: 1; border-radius: 50%; background: #1a1d2a; transition: background .08s, box-shadow .08s; }
+  .px.on { background: #ff5fa2; box-shadow: 0 0 6px #ff5fa2, 0 0 14px rgba(255,95,162,.5); }
+  #facename { text-align: center; margin-top: 8px; color: var(--dim); }
+  #bubble { margin-top: 10px; background: var(--panel2); border-radius: 12px; padding: 9px 12px; min-height: 40px;
+    border: 1px solid var(--line); font-size: 13.5px; }
+  #bubble .who { color: var(--pink); font-weight: 700; font-size: 11px; display: block; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; margin-top: 10px; }
+  .stat { background: var(--panel2); border-radius: 9px; padding: 6px 8px; }
+  .stat b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--faint); font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px; }
+
+  /* llm */
+  #llm { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
+  #ctxbar { display: flex; height: 22px; border-radius: 7px; overflow: hidden; background: #0b0d14; border: 1px solid var(--line); }
+  #ctxbar div { height: 100%; transition: width .3s; }
+  .legend { display: flex; gap: 12px; font-size: 11px; color: var(--dim); margin: 5px 0 10px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .toks { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; min-height: 28px; }
+  .tok { font-family: var(--mono); font-size: 12.5px; padding: 3px 5px; border-radius: 5px; background: var(--panel2);
+    border: 1px solid transparent; cursor: pointer; white-space: pre; transition: transform .15s; }
+  .tok:hover, .tok.sel { transform: translateY(-2px); border-color: var(--text); }
+  .tok.forced { border-color: var(--red); border-style: dashed; }
+  .tok.user { background: #1d2846; color: #bcd6ff; cursor: default; }
+  .tok.new { animation: pop .35s ease-out; }
+  @keyframes pop { from { transform: scale(1.5); filter: brightness(2); } to { transform: none; } }
+  .sec { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 1px; margin: 10px 0 5px; }
+  #inspector { background: var(--panel2); border-radius: 10px; padding: 10px 12px; }
+  #inspector .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  #inspector .head b { font-family: var(--mono); font-size: 16px; }
+  .cand { display: grid; grid-template-columns: 90px 1fr 54px; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; }
+  .cand .name { font-family: var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .cand .bar { height: 14px; border-radius: 4px; background: #0b0d14; overflow: hidden; }
+  .cand .bar div { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--blue), var(--purple)); }
+  .cand.pick .name { color: var(--green); font-weight: 700; } .cand.pick .bar div { background: linear-gradient(90deg, #2fae6b, var(--green)); }
+  .cand .pct { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
+  .note { font-size: 11.5px; color: var(--dim); margin-top: 8px; }
+  .note.red { color: var(--red); }
+  #jsonout { font-family: var(--mono); font-size: 12px; background: #0b0d14; border-radius: 8px; padding: 8px 10px;
+    min-height: 34px; overflow-wrap: anywhere; border: 1px solid var(--line); }
+  #jsonout .cur { display: inline-block; width: 7px; height: 14px; background: var(--pink); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .gsteps { display: flex; flex-wrap: wrap; gap: 4px; }
+  .gsteps span { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #241d3a; color: var(--purple); }
+  .gsteps span.used { background: var(--purple); color: #120d22; font-weight: 700; }
+  .scale { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--dim); }
+  .scale .grad { width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #ff6b7d, #ffd166, #6ee38f); }
+
+  /* sound + imu */
+  .ev { display: flex; gap: 8px; align-items: center; padding: 5px 7px; background: var(--panel2); border-radius: 7px; }
+  .ev .ico { width: 22px; text-align: center; flex: none; }
+  .ev canvas { height: 34px; width: 160px; flex: none; }
+  .ev audio { height: 26px; width: 150px; flex: none; }
+  #soundlist { max-height: 320px; }
+  #imuwrap { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; }
+  #scene { width: 110px; height: 120px; perspective: 500px; display: grid; place-items: center; }
+  #imuwrap .stats { grid-template-columns: repeat(3, 1fr); }
+  #imuwrap .stat b { font-size: 13px; }
+  #cube { width: 70px; height: 90px; position: relative; transform-style: preserve-3d; transition: transform .2s linear; }
+  #cube div { position: absolute; border: 1px solid rgba(255,255,255,.25); display: grid; place-items: center;
+    font-size: 10px; color: rgba(255,255,255,.8); backface-visibility: visible; }
+  .f-front, .f-back { width: 70px; height: 90px; } .f-left, .f-right { width: 40px; height: 90px; left: 15px; }
+  .f-top, .f-bottom { width: 70px; height: 40px; top: 25px; }
+  .f-front { background: rgba(255,126,182,.55); transform: translateZ(20px); }
+  .f-back { background: rgba(255,126,182,.3); transform: rotateY(180deg) translateZ(20px); }
+  .f-right { background: rgba(177,140,255,.45); transform: rotateY(90deg) translateZ(35px); }
+  .f-left { background: rgba(177,140,255,.45); transform: rotateY(-90deg) translateZ(35px); }
+  .f-top { background: rgba(108,184,255,.6); transform: rotateX(90deg) translateZ(45px); }
+  .f-bottom { background: rgba(108,184,255,.3); transform: rotateX(-90deg) translateZ(45px); }
+  #upgauge { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--red), var(--yellow) 50%, var(--green)); position: relative; margin: 6px 0 2px; }
+  #upgauge i { position: absolute; top: -4px; width: 4px; height: 18px; background: #fff; border-radius: 2px; transition: left .2s; }
+  #log { max-height: 220px; font-family: var(--mono); font-size: 11.5px; }
+  #log .row { background: transparent; padding: 1px 4px; }
+  .empty { color: var(--faint); font-style: italic; padding: 6px; }
+  /* boot banner */
+  #boot { display: none; margin: 12px 12px 0; padding: 12px 16px; border-radius: 14px; border: 1px solid #5a4a1d;
+    background: linear-gradient(135deg, #221d10, #1b1a24); }
+  #boot.show { display: block; }
+  #boot .top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  #boot .top b { font-size: 15px; color: var(--yellow); }
+  #boot .top .right { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--dim); }
+  #bootbar { display: flex; gap: 4px; margin-top: 10px; height: 14px; }
+  #bootbar .seg { position: relative; background: #0b0d14; border-radius: 5px; overflow: hidden; border: 1px solid var(--line); }
+  #bootbar .seg i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--yellow), var(--orange)); transition: width .8s linear; }
+  #bootbar .seg.done i { background: var(--green); }
+  #bootbar .seg.cur i::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); animation: shine 1.4s infinite; }
+  @keyframes shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  #bootlabels { display: flex; gap: 4px; margin-top: 4px; font-size: 10.5px; color: var(--faint); }
+  #bootlabels span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #bootlabels span.cur { color: var(--yellow); font-weight: 600; } #bootlabels span.done { color: var(--green); }
+  #boot.wait { border-color: var(--line); } #boot.wait .top b { color: var(--dim); }
+  #boot.wait #bootbar .seg i { width: 30% !important; animation: slide 1.6s ease-in-out infinite; background: var(--faint); }
+  @keyframes slide { 0% { left: -30%; } 100% { left: 100%; } }
+  @media (max-width: 1200px) { main { grid-template-columns: 1fr 1fr; } #llm { grid-template-columns: 1fr; } }
+  @media (max-width: 1500px) { #flow { flex-wrap: wrap; gap: 6px; } #flow .arrow { display: none; } .node { flex: 1 0 22%; } }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .span2 { grid-column: auto; } #cmdform { margin-left: 0; width: 100%; } #cmdform input { flex: 1; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🦄 Betty <span>live debug</span></h1>
+  <span class="pill" id="p-link" title="Where Betty's debug events come from"><span class="dot"></span>events: …</span>
+  <span class="pill" id="p-mqtt"><span class="dot"></span>broker</span>
+  <span class="pill" id="p-esp"><span class="dot"></span>ESP32 body</span>
+  <span class="pill" id="p-mic"><span class="dot"></span>laptop mic</span>
+  <span class="pill" id="p-q"><span class="dot"></span>Uno Q: <span id="state">…</span></span>
+  <span class="pill mono" id="p-hw">—</span>
+  <form id="cmdform"><input id="cmd" placeholder="Type a command for Betty…" autocomplete="off"><button>Send</button></form>
+</header>
+
+<section id="boot">
+  <div class="top"><b id="boottitle">Uno Q is booting</b><span class="sub" id="bootstep"></span><span class="right mono" id="boottime"></span></div>
+  <div id="bootbar"></div>
+  <div id="bootlabels"></div>
+</section>
+
+<main>
+  <div class="col">
+  <!-- MIC -->
+  <section class="panel">
+    <h2>👂 Laptop microphone <span class="badge tag" id="micmode">not running</span></h2>
+    <canvas id="wave" height="120"></canvas>
+    <canvas id="meter" height="54" style="margin-top:6px"></canvas>
+    <div class="sub" id="micinfo" style="margin:6px 0">Start <span class="mono">listen.py</span> in a terminal to see the mic here.</div>
+    <div class="sec">Speech-to-text (whisper.cpp, on the laptop)</div>
+    <div class="list" id="heardlist"><div class="empty">Nothing heard yet. Say "Betty, …"</div></div>
+  </section>
+  </div>
+  <div class="col">
+  <!-- PIPELINE -->
+  <section class="panel">
+    <h2>🧭 Command pipeline <span class="tag sub" id="pipetime"></span></h2>
+    <div id="cmdnow"><span class="sub">Waiting for a command…</span></div>
+    <div id="flow"></div>
+    <div class="sec">Plan → skills</div>
+    <div id="plancards"><div class="empty">The plan appears here.</div></div>
+  </section>
+  <!-- SOUND -->
+  <section class="panel grow">
+    <h2>🔊 Voice, sounds &amp; recordings <span class="tag sub">Piper TTS on the Uno Q → ESP32 speaker · ESP32 mic → messages</span></h2>
+    <div class="list" id="soundlist"><div class="empty">Speech, jingles and recorded messages show up here.</div></div>
+  </section>
+  </div>
+  <div class="col">
+  <!-- MOUTH -->
+  <section class="panel">
+    <h2>🙂 Her mouth (LED matrix) <span class="tag sub" id="faceage"></span></h2>
+    <div id="matrix"></div>
+    <div id="facename">happy</div>
+    <div id="bubble"><span class="who">BETTY SAID</span><span id="saytext" class="sub">…</span></div>
+  </section>
+  <!-- IMU -->
+  <section class="panel grow">
+    <h2>🧭 IMU (MPU6050 on the ESP32) <span class="tag badge" id="orient">—</span></h2>
+    <div id="imuwrap">
+      <div id="scene"><div id="cube"><div class="f-front">front</div><div class="f-back">back</div><div class="f-right">R</div><div class="f-left">L</div><div class="f-top">top</div><div class="f-bottom">bottom</div></div></div>
+      <div>
+        <div class="sub">upright-ness (calibrated up · z)</div>
+        <div id="upgauge"><i style="left:50%"></i></div>
+        <div class="sub" style="display:flex;justify-content:space-between"><span>upside down</span><span>side</span><span>upright</span></div>
+        <div class="stats"><div class="stat"><b id="i-yaw">–</b><span>yaw</span></div><div class="stat"><b id="i-pitch">–</b><span>pitch</span></div><div class="stat"><b id="i-roll">–</b><span>roll</span></div><div class="stat"><b id="i-tip">–</b><span>tips</span></div><div class="stat"><b id="i-pick">–</b><span>pick-ups</span></div></div>
+      </div>
+    </div>
+    <canvas id="imuchart" height="90" style="margin-top:8px"></canvas>
+    <div class="note">Not tuned yet: the thresholds get calibrated once the electronics are inside the plushie.</div>
+  </section>
+  </div>
+
+  <!-- LLM -->
+  <section class="panel wide">
+    <h2>🧠 Language model on the Uno Q <span class="tag sub mono" id="modelname"></span></h2>
+    <div id="llm">
+      <div>
+        <div class="sec" style="margin-top:0">Context window <span id="ctxtxt" class="mono" style="text-transform:none;letter-spacing:0"></span></div>
+        <div id="ctxbar"><div id="cx-sys" style="background:#3b3360"></div><div id="cx-user" style="background:var(--blue)"></div><div id="cx-gen" style="background:var(--pink)"></div></div>
+        <div class="legend"><span><i style="background:#3b3360"></i>system prompt (cached once, reused)</span><span><i style="background:var(--blue)"></i>your command</span><span><i style="background:var(--pink)"></i>generated</span><span><i style="background:#0b0d14;border:1px solid var(--line)"></i>free</span></div>
+        <div class="sec">Your command, as the model sees it (tokens)</div>
+        <div class="toks" id="usertoks"><span class="empty">—</span></div>
+        <div class="sec" style="display:flex;align-items:center;gap:10px">Generated, one token at a time
+          <span class="scale" style="text-transform:none;letter-spacing:0;margin-left:auto">model's confidence <span class="grad"></span> <span style="border:1px dashed var(--red);padding:0 4px;border-radius:3px">dashed</span> = grammar overruled it</span></div>
+        <div class="toks" id="gentoks"><span class="empty">Commands that skip the instant rules go to the LLM. Try "how are you?"</span></div>
+        <div class="sec">Output so far (compact JSON plan, forced by a GBNF grammar)</div>
+        <div id="jsonout"><span class="sub">—</span></div>
+        <div class="sec">Per-token time (bars) and uncertainty / entropy (line)</div>
+        <canvas id="tokchart" height="110"></canvas>
+      </div>
+      <div>
+        <div id="inspector"><div class="empty">Click any generated token to see what else the model considered.</div></div>
+        <div class="stats" id="llmstats"></div>
+        <div class="sec">What the grammar allows as plan steps</div>
+        <div class="gsteps" id="gsteps"><span class="sub">—</span></div>
+        <div class="note">Decoding is greedy (temperature 0): she always picks the most likely token <i>that the grammar allows</i>. The bars show the model's own top-5 guesses before the grammar filters them.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LOG -->
+  <section class="panel wide">
+    <h2>📜 Raw event stream <span class="tag sub">MQTT jake · jake/status · jake/debug · cmd topic · listen.py</span></h2>
+    <div class="list" id="log"></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const hhmmss = t => new Date((t || Date.now()/1000) * 1000).toLocaleTimeString([], {hour12: false});
+const vis = s => String(s).replace(/ /g, "·").replace(/\n/g, "↵") || "∅";
+let ICONS = {}, NCTX = 1024;
+
+// ---------------------------------------------------------------- header
+function pill(id, cls, text) { const p = $(id); p.className = "pill " + cls; if (text) p.lastChild.textContent = text; }
+$("cmdform").onsubmit = async e => {
+  e.preventDefault(); const text = $("cmd").value.trim(); if (!text) return;
+  await fetch("/api/cmd", {method: "POST", body: JSON.stringify({text})}); $("cmd").value = "";
+};
+
+// ---------------------------------------------------------------- mic waveform
+const WAVE_SECONDS = 5, FRAMES_PER_S = 1000 / 30;
+const waveBuf = [], lvlBuf = [];
+let micSeen = 0, micMode = "listening";
+function onMic(m) {
+  micSeen = Date.now();
+  if (m.kind === "lvl") {
+    for (const p of m.wave) waveBuf.push(p);
+    const maxPts = WAVE_SECONDS * FRAMES_PER_S * 24; if (waveBuf.length > maxPts) waveBuf.splice(0, waveBuf.length - maxPts);
+    lvlBuf.push({rms: m.rms, noise: m.noise, start: m.start, mode: micMode});
+    if (lvlBuf.length > WAVE_SECONDS * FRAMES_PER_S) lvlBuf.shift();
+    return;
+  }
+  if (m.kind === "mode") { micMode = m.mode; const b = $("micmode"); b.textContent = m.mode; b.className = "badge tag b-" + m.mode; }
+  if (m.kind === "mic") $("micinfo").innerHTML = `<b>${esc(m.name)}</b> · room noise ${m.noise} · wake word ${m.wake ? `"<b>${esc(m.wake)}</b>"` : "off"} · talk threshold = noise × ${m.sensitivity}`;
+  if (m.kind === "stt" && m.text) addHeard(m.text, null, `${m.secs}s`);
+  if (m.kind === "decision" && m.what !== "noise") markHeard(m.what, m.text);
+}
+let heardEls = [];
+function addHeard(text, what, secs) {
+  const L = $("heardlist"); if (L.querySelector(".empty")) L.innerHTML = "";
+  const r = document.createElement("div"); r.className = "row";
+  r.innerHTML = `<span class="time">${hhmmss()}</span><span class="txt">${esc(text || "(nothing)")}</span><span class="sub">${secs}</span><span class="chip">…</span>`;
+  L.prepend(r); heardEls.unshift(r); if (L.children.length > 40) L.lastChild.remove();
+}
+function markHeard(what, text) {
+  const r = heardEls[0]; if (!r) return;
+  const c = r.querySelector(".chip"); c.textContent = {sent: "sent ✓", ignored: "no wake word", wake_only: "wake ✓ ding", noise: "noise"}[what] || what;
+  c.className = "chip c-" + what;
+}
+function drawWave() {
+  const c = $("wave"), g = c.getContext("2d"), W = c.width = c.clientWidth * devicePixelRatio, H = c.height = 120 * devicePixelRatio;
+  g.clearRect(0, 0, W, H);
+  const live = Date.now() - micSeen < 1500;
+  if (!live) { $("micmode").textContent = micSeen ? "stopped" : "not running"; $("micmode").className = "badge tag"; pill("p-mic", micSeen ? "bad" : "", "laptop mic"); }
+  else pill("p-mic", "ok", "laptop mic");
+  g.strokeStyle = "#262c42"; g.beginPath(); g.moveTo(0, H/2); g.lineTo(W, H/2); g.stroke();
+  const n = WAVE_SECONDS * FRAMES_PER_S * 24, col = {listening: "#6ee38f", hearing: "#ff7eb6", transcribing: "#b18cff", deaf: "#565d7a", awake: "#ffd166"};
+  const start = n - waveBuf.length;
+  const perLvl = 24;
+  for (let i = 0; i < waveBuf.length; i++) {
+    const x = (start + i) / n * W, [lo, hi] = waveBuf[i];
+    const li = Math.floor(i / perLvl) + (lvlBuf.length - Math.ceil(waveBuf.length / perLvl));
+    g.strokeStyle = col[(lvlBuf[li] || {}).mode] || "#6ee38f";
+    g.beginPath(); g.moveTo(x, H/2 - hi / 32768 * H/2 * 3); g.lineTo(x, H/2 - lo / 32768 * H/2 * 3); g.stroke();
+  }
+  g.fillStyle = "#565d7a"; g.font = `${10*devicePixelRatio}px -apple-system`; g.fillText(`last ${WAVE_SECONDS}s · ×3 zoom`, 6*devicePixelRatio, 13*devicePixelRatio);
+  // meter: rms history vs thresholds
+  const m = $("meter"), h = m.getContext("2d"), MW = m.width = m.clientWidth * devicePixelRatio, MH = m.height = 54 * devicePixelRatio;
+  h.clearRect(0, 0, MW, MH);
+  if (!lvlBuf.length) return;
+  const top = Math.max(1500, ...lvlBuf.map(l => Math.max(l.rms, l.start * 1.3)));
+  const y = v => MH - Math.min(1, v / top) * (MH - 4);
+  const N = WAVE_SECONDS * FRAMES_PER_S, s0 = N - lvlBuf.length;
+  h.fillStyle = "rgba(108,184,255,.35)";
+  lvlBuf.forEach((l, i) => { const x = (s0 + i) / N * MW; h.fillRect(x, y(l.rms), MW / N + .5, MH - y(l.rms)); });
+  const last = lvlBuf[lvlBuf.length - 1];
+  h.setLineDash([4, 4]); h.strokeStyle = "#ff7eb6"; h.beginPath(); h.moveTo(0, y(last.start)); h.lineTo(MW, y(last.start)); h.stroke();
+  h.strokeStyle = "#8b91ad"; h.beginPath(); h.moveTo(0, y(last.noise)); h.lineTo(MW, y(last.noise)); h.stroke(); h.setLineDash([]);
+  h.fillStyle = "#8b91ad"; h.font = `${10*devicePixelRatio}px -apple-system`;
+  h.fillText(`loudness ${last.rms}   ·   pink: talking threshold ${last.start}   ·   grey: room ${last.noise}`, 6*devicePixelRatio, 12*devicePixelRatio);
+}
+
+// ---------------------------------------------------------------- pipeline
+const STAGES = [["heard","Heard","MQTT command"],["rule","Instant rule","exact phrases"],["guard","Guard","safety precheck"],
+  ["llm","LLM","Qwen2.5-1.5B"],["ground","Grounding","drop unasked steps"],["plan","Plan","validated"],["skills","Skills","run in order"],["done","Done","back to idle"]];
+$("flow").innerHTML = STAGES.map(([k, b, s], i) => `${i ? '<div class="arrow">›</div>' : ""}<div class="node" id="n-${k}"><b>${b}</b><small id="ns-${k}">${s}</small></div>`).join("");
+let pipeT0 = 0, curPlan = [], skillIdx = 0;
+function stage(k, cls, txt) { const n = $("n-" + k); if (!n) return; n.className = "node " + cls; if (txt != null) $("ns-" + k).textContent = txt; }
+function resetPipe() { STAGES.forEach(([k, b, s]) => stage(k, "", s)); }
+function since() { return pipeT0 ? ((Date.now() / 1000 - pipeT0).toFixed(1) + "s") : ""; }
+function onHeard(e) {
+  resetPipe(); pipeT0 = e.t; $("pipetime").textContent = "";
+  $("cmdnow").innerHTML = `“${esc(e.cmd)}”<span class="src">${e.sanitized ? "sanitized to ASCII · " : ""}${hhmmss(e.t)}</span>`;
+  stage("heard", "done", "received"); stage("rule", "active", "checking…");
+  $("plancards").innerHTML = '<div class="empty">planning…</div>'; curPlan = [];
+}
+function onStage(e) {
+  if (e.stage === "rule") {
+    if (e.ok) { stage("rule", "done", `matched in ${e.ms} ms`); ["guard","llm","ground"].forEach(k => stage(k, "skip", "skipped")); }
+    else { stage("rule", "done", "no match"); stage("guard", "active", "checking…"); }
+  } else if (e.stage === "guard") {
+    if (e.ok) { stage("guard", "done", "safe"); stage("llm", "active", "thinking…"); }
+    else { stage("guard", "fail", "blocked"); ["llm","ground"].forEach(k => stage(k, "skip", "skipped")); }
+  } else if (e.stage === "fallback") { stage("llm", "fail", "timed out → rules"); }
+  else if (e.stage === "ground") { stage("ground", "done", e.detail); }
+  else if (e.stage === "planner") { stage("plan", "fail", "planner error"); }
+}
+function onPlan(e) {
+  stage("plan", "done", `${e.actions.length} step${e.actions.length > 1 ? "s" : ""} · ${e.secs}s`); stage("skills", "active", "running…");
+  curPlan = e.actions; skillIdx = 0;
+  $("plancards").innerHTML = e.actions.map((a, i) => `<div class="skill" id="sk-${i}"><b>${esc(a.skill)}</b> <span class="args">${esc(JSON.stringify(a.args))}</span> <span class="sub" id="skd-${i}"></span></div>`).join("");
+}
+function onSkill(e) {
+  const i = curPlan.findIndex((a, j) => j >= skillIdx && a.skill === e.skill); if (i < 0) return;
+  const el = $("sk-" + i);
+  if (e.phase === "start") el.className = "skill run";
+  else { el.className = "skill " + (e.ok ? "ok" : "err"); $("skd-" + i).textContent = `${e.ok ? "✓" : "✗"} ${e.secs}s · ${e.detail}`; skillIdx = i + 1;
+    if (skillIdx >= curPlan.length) stage("skills", "done", `${curPlan.length} done`); }
+}
+// ---------------------------------------------------------------- boot progress
+const BOOT_PHASES = [["start","Python",3],["tts","Voice",6],["llm_load","Load LLM",6],["warmup","Warm up LLM",130],["connect","Connect",6]];
+const BOOT_TOTAL = BOOT_PHASES.reduce((a, p) => a + p[2], 0);
+$("bootbar").innerHTML = BOOT_PHASES.map(p => `<div class="seg" style="flex:${Math.max(p[2], 12)}"><i style="width:0"></i></div>`).join("");
+$("bootlabels").innerHTML = BOOT_PHASES.map(p => `<span style="flex:${Math.max(p[2], 12)}">${p[1]}</span>`).join("");
+let boardBooting = false, boardDown = false, mqttState = "";
+const fmt = s => s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s}s`;
+function onBoard(b) {
+  boardBooting = b.reachable && b.state === "BOOTING";
+  boardDown = !b.reachable && (mqttState === "OFFLINE" || mqttState === "" || boardDown);
+  const box = $("boot");
+  if (boardBooting && b.boot) {
+    const k = BOOT_PHASES.findIndex(p => p[0] === b.boot.phase);
+    box.className = "show";
+    $("boottitle").textContent = `Uno Q is booting · ${Math.round(b.boot.progress * 100)}%`;
+    $("bootstep").textContent = `step ${b.boot.step}/${b.boot.steps}: ${b.boot.label}`;
+    $("boottime").textContent = `${fmt(b.boot.elapsed_s)} elapsed · ` + (b.boot.eta_s != null ? `~${fmt(b.boot.eta_s)} left` : "almost there…");
+    [...$("bootbar").children].forEach((seg, i) => {
+      const f = i < k ? 1 : i > k ? 0 : Math.min(.97, b.boot.phase_elapsed_s / BOOT_PHASES[i][2]);
+      seg.className = "seg" + (i < k ? " done" : i === k ? " cur" : ""); seg.firstChild.style.width = (f * 100) + "%";
+    });
+    [...$("bootlabels").children].forEach((l, i) => l.className = i < k ? "done" : i === k ? "cur" : "");
+    $("state").textContent = "BOOTING"; pill("p-q", "warn");
+  } else if (boardDown) {
+    box.className = "show wait";
+    $("boottitle").textContent = "Uno Q isn't answering yet";
+    $("bootstep").textContent = "the App Lab container is starting (checks its Python packages first), or the board is off / on another Wi-Fi";
+    $("boottime").textContent = "";
+    [...$("bootlabels").children].forEach(l => l.className = "");
+    $("state").textContent = "NOT ANSWERING"; pill("p-q", "bad");
+  } else {
+    box.className = "";
+  }
+}
+
+function onState(st) {          // fast state changes from the direct link (no RAM/CPU fields)
+  if (!st) return; mqttState = st; $("state").textContent = st;
+  if (st === "IDLE") { boardBooting = boardDown = false; $("boot").className = ""; }
+  pill("p-q", st.startsWith("ERROR") ? "bad" : st === "IDLE" ? "ok" : "warn");
+  if (st === "IDLE" && pipeT0 && curPlan.length) { stage("done", "done", "total " + since()); $("pipetime").textContent = "took " + since(); pipeT0 = 0; }
+}
+function onStatus(s) {
+  const st = s.state || "?"; mqttState = st;
+  if (boardBooting && st === "OFFLINE") return;      // the retained OFFLINE is stale while booting
+  $("state").textContent = st;
+  if (st === "IDLE") { boardBooting = boardDown = false; $("boot").className = ""; }
+  pill("p-q", st.startsWith("ERROR") ? "bad" : st === "IDLE" ? "ok" : "warn");
+  $("p-hw").textContent = `RAM ${s.free_ram_mb ?? "?"} MB free · CPU ${s.cpu_temp_c ?? "?"}°C · ${s.commands_done ?? 0} cmds` + (s.planner ? ` · planner ${s.planner}` : "");
+  if (st === "IDLE" && pipeT0 && curPlan.length) { stage("done", "done", "total " + since()); $("pipetime").textContent = "took " + since(); pipeT0 = 0; }
+}
+
+// ---------------------------------------------------------------- mouth
+const px = []; for (let i = 0; i < 104; i++) { const d = document.createElement("div"); d.className = "px"; $("matrix").append(d); px.push(d); }
+function drawFace(rows) { rows.forEach((r, y) => [...r].forEach((ch, x) => px[y * 13 + x].classList.toggle("on", ch === "X"))); }
+let talkTimer = null, restTimer = null, faceSince = 0, faceName = "happy";
+// Same rules as sketch.ino: a face is held for `secs`, then she falls back to the happy
+// resting mouth by herself; "talking" cycles open / half / closed / half every 140 ms.
+function setFace(name, secs) {
+  clearInterval(talkTimer); clearTimeout(restTimer);
+  faceName = name; faceSince = Date.now(); $("facename").textContent = name;
+  if (name === "talking" && ICONS.talking) {
+    const frames = [ICONS.talking, ICONS.talk_half, ICONS.neutral, ICONS.talk_half]; let f = 0;
+    drawFace(frames[f++]); talkTimer = setInterval(() => drawFace(frames[f++ % 4]), 140);
+  } else if (ICONS[name]) drawFace(ICONS[name]);
+  if (name !== "happy" && secs > 0) restTimer = setTimeout(() => setFace("happy"), secs * 1000);
+}
+setInterval(() => { $("faceage").textContent = faceSince ? `for ${Math.round((Date.now() - faceSince) / 1000)}s` : ""; }, 1000);
+
+// ---------------------------------------------------------------- LLM
+let toks = [], selTok = -1, gen = null;
+function onLlmStart(e) {
+  stage("llm", "active", "prompt eval…");
+  gen = {t0: e.t, sys: e.sys_tokens || 0, user: (e.user_tokens || []).length, n: 0, steps: e.grammar_steps || [], first: null};
+  NCTX = e.n_ctx || NCTX; toks = []; selTok = -1;
+  $("usertoks").innerHTML = (e.user_tokens || []).map(t => `<span class="tok user">${esc(vis(t))}</span>`).join("") || '<span class="empty">—</span>';
+  $("gentoks").innerHTML = ""; $("jsonout").innerHTML = '<span class="cur"></span>';
+  $("inspector").innerHTML = '<div class="empty">Evaluating the prompt… the first token takes ~3 s (the system prompt is cached, only your words are new).</div>';
+  $("gsteps").innerHTML = gen.steps.map(s => `<span id="gs-${s}">${s}</span>`).join("");
+  if (e.model) $("modelname").textContent = e.model;
+  ctx(); llmStats();
+}
+function confColor(p) { // red (unsure) → yellow → green (sure)
+  p = Math.max(0, Math.min(1, p ?? 0)); const h = p * 130; return `hsl(${h} 70% ${18 + p * 10}%)`;
+}
+function onTok(e) {
+  if (!gen) gen = {t0: e.t, sys: 0, user: 0, n: 0, steps: [], first: null};
+  if (gen.first == null) { gen.first = e.t; stage("llm", "active", `first token ${(e.t - gen.t0).toFixed(1)}s`); }
+  toks.push(e); gen.n = toks.length;
+  const el = document.createElement("span"); el.className = "tok new" + (e.forced ? " forced" : "");
+  el.style.background = confColor(e.chosen_p); el.textContent = vis(e.chosen); el.title = `p=${pct(e.chosen_p)} · rank ${e.rank ?? "?"} · ${e.ms} ms`;
+  const idx = toks.length - 1; el.onclick = () => inspect(idx);
+  $("gentoks").append(el);
+  const text = toks.map(t => t.chosen).join("");
+  $("jsonout").innerHTML = esc(text) + '<span class="cur"></span>';
+  for (const s of gen.steps) if (text.includes(`"${s}"`)) { const g = $("gs-" + s); if (g) g.className = "used"; }
+  if (selTok < 0 || selTok === idx - 1) inspect(idx, true);
+  ctx(); llmStats(); drawTokChart();
+}
+function pct(p) { return p == null ? "?" : (p * 100 >= 10 ? (p * 100).toFixed(0) : (p * 100).toFixed(1)) + "%"; }
+function inspect(i, auto) {
+  const e = toks[i]; if (!e) return; selTok = auto ? i : i;
+  document.querySelectorAll("#gentoks .tok").forEach((t, j) => t.classList.toggle("sel", j === i));
+  const inTop = e.top.some(t => t[0] === e.chosen);
+  const rows = e.top.map(([name, p]) => `<div class="cand ${name === e.chosen ? "pick" : ""}"><span class="name">${esc(vis(name))}</span><div class="bar"><div style="width:${Math.max(1, p * 100)}%"></div></div><span class="pct">${pct(p)}</span></div>`).join("");
+  const extra = inTop ? "" : `<div class="cand pick"><span class="name">${esc(vis(e.chosen))}</span><div class="bar"><div style="width:${Math.max(1, (e.chosen_p || 0) * 100)}%"></div></div><span class="pct">${pct(e.chosen_p)}</span></div>`;
+  $("inspector").innerHTML = `<div class="head"><span class="sub">token #${i + 1} chose</span><b>${esc(vis(e.chosen))}</b><span class="sub">${e.ms} ms</span></div>
+    ${rows}${extra}
+    <div class="note">entropy <b>${e.entropy}</b> bits ${e.entropy < 0.5 ? "(very sure)" : e.entropy < 2 ? "(fairly sure)" : "(unsure: many options)"} · chosen token was rank <b>${e.rank ?? "?"}</b></div>
+    ${e.forced ? `<div class="note red">⚠ The model's favourite was “${esc(vis(e.top[0][0]))}”, but the grammar didn't allow it here, so it took the best allowed token.</div>` : ""}`;
+}
+function onLlmDone(e) {
+  stage("llm", "done", `${e.gen_tokens} tok · ${e.total_s}s`);
+  $("jsonout").innerHTML = esc(e.text);
+  if (gen) Object.assign(gen, {done: e}); llmStats();
+}
+function ctx() {
+  if (!gen) return; const used = gen.sys + gen.user + gen.n;
+  $("cx-sys").style.width = (gen.sys / NCTX * 100) + "%"; $("cx-user").style.width = (gen.user / NCTX * 100) + "%"; $("cx-gen").style.width = (gen.n / NCTX * 100) + "%";
+  $("ctxtxt").textContent = `${used} / ${NCTX} tokens (system ${gen.sys} + command ${gen.user} + generated ${gen.n})`;
+}
+function llmStats() {
+  if (!gen) return; const d = gen.done || {}; const forced = toks.filter(t => t.forced).length;
+  const avgP = toks.length ? toks.reduce((a, t) => a + (t.chosen_p || 0), 0) / toks.length : null;
+  const st = [["first token", d.first_token_s != null ? d.first_token_s + "s" : gen.first ? (gen.first - gen.t0).toFixed(1) + "s" : "…"],
+    ["tokens", gen.n], ["speed", d.gen_tok_s ? d.gen_tok_s + " tok/s" : "…"], ["total", d.total_s ? d.total_s + "s" : "…"],
+    ["avg confidence", avgP != null ? pct(avgP) : "–"], ["grammar overrides", forced]];
+  $("llmstats").innerHTML = st.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join("");
+}
+function drawTokChart() {
+  const c = $("tokchart"), g = c.getContext("2d"), W = c.width = c.clientWidth * devicePixelRatio, H = c.height = 110 * devicePixelRatio;
+  g.clearRect(0, 0, W, H); if (!toks.length) return;
+  const n = Math.max(toks.length, 12), bw = W / n, maxMs = Math.max(...toks.map(t => t.ms), 1000), maxE = Math.max(4, ...toks.map(t => t.entropy));
+  toks.forEach((t, i) => { const h = t.ms / maxMs * (H - 16); g.fillStyle = i === 0 ? "rgba(255,209,102,.6)" : "rgba(108,184,255,.45)"; g.fillRect(i * bw + 2, H - h, bw - 4, h); });
+  g.strokeStyle = "#ff7eb6"; g.lineWidth = 2 * devicePixelRatio; g.beginPath();
+  toks.forEach((t, i) => { const x = i * bw + bw / 2, y = H - t.entropy / maxE * (H - 16); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+  g.fillStyle = "#8b91ad"; g.font = `${10*devicePixelRatio}px -apple-system`;
+  g.fillText(`max ${Math.round(maxMs)} ms (yellow = first token: prompt evaluation)   ·   pink line: entropy, max ${maxE.toFixed(1)} bits`, 6*devicePixelRatio, 12*devicePixelRatio);
+}
+
+// ---------------------------------------------------------------- sound
+let pendingTalk = null;
+function addSound(icon, html, extra, t, faint) {
+  const L = $("soundlist"); if (L.querySelector(".empty")) L.innerHTML = "";
+  const r = document.createElement("div"); r.className = "ev"; if (faint) r.style.opacity = .7;
+  r.innerHTML = `<span class="ico">${icon}</span><span class="time sub mono">${hhmmss(t)}</span><span class="txt" style="flex:1">${html}</span>${extra || ""}`;
+  L.prepend(r); if (L.children.length > 60) L.lastChild.remove(); return r;
+}
+async function drawRecording(id, canvas) {
+  try {
+    const buf = await (await fetch(`/api/audio/${id}.wav`)).arrayBuffer();
+    const ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 16000, 16000);
+    const audio = await ac.decodeAudioData(buf.slice(0)); const d = audio.getChannelData(0);
+    const g = canvas.getContext("2d"), W = canvas.width = 320, H = canvas.height = 68; const step = Math.ceil(d.length / W);
+    g.strokeStyle = "#4fe0c0";
+    for (let x = 0; x < W; x++) { let lo = 1, hi = -1; for (let j = x * step; j < (x + 1) * step && j < d.length; j++) { lo = Math.min(lo, d[j]); hi = Math.max(hi, d[j]); }
+      g.beginPath(); g.moveTo(x, H/2 - hi * H/2); g.lineTo(x, H/2 - lo * H/2); g.stroke(); }
+    const a = canvas.parentElement.querySelector("audio"); a.src = URL.createObjectURL(new Blob([buf], {type: "audio/wav"}));
+  } catch (err) { canvas.replaceWith(Object.assign(document.createElement("span"), {className: "sub", textContent: "(audio not reachable)"})); }
+}
+
+// ---------------------------------------------------------------- IMU
+const imuHist = [];
+function onImu(m) {
+  pill("p-esp", "ok", "ESP32 body");
+  $("i-yaw").textContent = m.yaw?.toFixed(0) + "°"; $("i-pitch").textContent = m.pitch?.toFixed(0) + "°"; $("i-roll").textContent = m.roll?.toFixed(0) + "°";
+  $("i-tip").textContent = m.tipped ?? "–"; $("i-pick").textContent = m.picked_up ?? "–";
+  $("orient").textContent = (m.orientation || "").replace(/_/g, " ") + (m.calibrated ? "" : " (uncalibrated)");
+  $("cube").style.transform = `rotateX(${-(m.pitch || 0)}deg) rotateZ(${m.roll || 0}deg) rotateY(${m.yaw || 0}deg)`;
+  if (m.up != null) $("upgauge").firstElementChild.style.left = `calc(${(m.up + 1) / 2 * 100}% - 2px)`;
+  imuHist.push(m); if (imuHist.length > 150) imuHist.shift(); drawImu();
+}
+function drawImu() {
+  const c = $("imuchart"), g = c.getContext("2d"), W = c.width = c.clientWidth * devicePixelRatio, H = c.height = 90 * devicePixelRatio;
+  g.clearRect(0, 0, W, H); g.strokeStyle = "#262c42"; g.beginPath(); g.moveTo(0, H/2); g.lineTo(W, H/2); g.stroke();
+  [["yaw", "#6cb8ff"], ["pitch", "#ffd166"], ["roll", "#ff7eb6"]].forEach(([k, col]) => {
+    g.strokeStyle = col; g.lineWidth = 1.5 * devicePixelRatio; g.beginPath();
+    imuHist.forEach((m, i) => { const x = i / 149 * W, y = H/2 - (m[k] || 0) / 180 * H/2; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+  });
+  g.fillStyle = "#8b91ad"; g.font = `${10*devicePixelRatio}px -apple-system`; g.fillText("yaw · pitch · roll  (±180°, last ~40 s)", 6*devicePixelRatio, 12*devicePixelRatio);
+}
+
+// ---------------------------------------------------------------- event router
+function log(src, text) {
+  const L = $("log"); const r = document.createElement("div"); r.className = "row";
+  r.innerHTML = `<span class="time">${hhmmss()}</span><span style="color:var(--purple);flex:none;width:60px">${esc(src)}</span><span class="txt">${esc(text)}</span>`;
+  L.prepend(r); if (L.children.length > 300) L.lastChild.remove();
+}
+function onBetty(e) {
+  const ev = e.ev;
+  if (ev !== "tok") log("debug", `${ev} ${JSON.stringify(Object.fromEntries(Object.entries(e).filter(([k]) => !["ev","t","src","rx"].includes(k))))}`);
+  else log("token", `#${e.i + 1} "${e.chosen}" p=${pct(e.chosen_p)}${e.forced ? " (grammar)" : ""} ${e.ms}ms`);
+  ({heard: onHeard, stage: onStage, plan: onPlan, skill: onSkill, llm_start: onLlmStart, tok: onTok, llm_done: onLlmDone})[ev]?.(e);
+  if (ev === "face") {
+    const left = (e.seconds ?? 4) - (Date.now() / 1000 - (e.rx || Date.now() / 1000));   // replayed events: what's left
+    if (e.icon === "text") $("facename").textContent = `scrolling “${e.text}”`;
+    else if (left > 0 || e.icon === "happy") setFace(e.icon, left);
+  }
+  if (ev === "state") onState(e.state);
+  if (ev === "tts") {
+    const eng = String(e.engine || "piper"), fancy = eng.startsWith("kokoro");
+    addSound("🗣️", `“${esc(e.text)}”`, `<span class="badge" style="${fancy ? "background:#3a1d33;color:var(--pink)" : ""}">${fancy ? "Kokoro (laptop) · " + esc(eng.split(":")[1] || "") : esc(eng) + " (Uno Q)"}</span> <span class="sub">synth ${e.secs}s → ${e.audio_s}s of audio</span>`, e.t);
+  }
+  if (ev === "jingle") addSound("🎵", `jingle <b>${esc(e.name)}</b>`, "", e.t);
+  if (ev === "record") addSound("🎙️", `Betty's mic recorded <b>${e.audio_s}s</b> (peak ${e.peak})`, "", e.t);
+  if (ev === "recorded") { const r = addSound("💌", `Message to <b>${esc(e.person)}</b> saved · ${e.seconds}s`, `<canvas></canvas><audio controls></audio>`, e.t); drawRecording(e.id, r.querySelector("canvas")); }
+  if (ev === "announce") addSound("🔔", `New message from <b>${esc(e.contact)}</b> announced`, "", e.t);
+  if (ev === "imu_event") addSound(e.event === "tipped" ? "🙃" : "🤗", `IMU event: <b>${esc(e.event)}</b>`, "", e.t);
+}
+function route(m) {
+  switch (m.src) {
+    case "mic": onMic(m); if (m.kind !== "lvl") log("mic", `${m.kind} ${m.text ?? m.mode ?? m.what ?? ""}`); break;
+    case "betty": onBetty(m); break;
+    case "status": onStatus(m); break;
+    case "board": onBoard(m); break;
+    case "imu": onImu(m); break;
+    case "esp32": pill("p-esp", "ok", `ESP32 · ${m.rssi} dBm`); break;
+    case "reply": $("saytext").textContent = m.text; $("saytext").className = ""; log("reply", m.text); break;
+    case "cmd": log("cmd", m.text); break;
+    case "sys":
+      if (m.kind === "mqtt") pill("p-mqtt", m.ok ? "ok" : "bad", m.ok ? `broker` : "broker down");
+      if (m.kind === "direct") pill("p-link", m.ok ? "ok" : "warn", m.ok ? "events: direct Wi-Fi" : "events: via broker");
+      if (m.kind === "esp32") pill("p-esp", m.ok ? "ok" : "bad", m.ok ? "ESP32 body" : "ESP32 offline");
+      break;
+  }
+}
+
+async function start() {
+  const init = await (await fetch("/api/init")).json();
+  ICONS = init.icons; NCTX = init.n_ctx; $("modelname").textContent = init.model; setFace("happy");
+  if (init.latest.status) onStatus(init.latest.status);
+  if (init.latest.board) onBoard(init.latest.board);
+  if (init.latest.imu) onImu(init.latest.imu);
+  const es = new EventSource("/events");
+  es.onmessage = ev => { try { route(JSON.parse(ev.data)); } catch (err) { console.error(err); } };
+  es.onerror = () => pill("p-mqtt", "bad", "dashboard offline");
+  (function loop() { drawWave(); requestAnimationFrame(loop); })();
+}
+start();
+</script>
+</body>
+</html>

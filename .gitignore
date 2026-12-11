@@ -16,3 +16,12 @@
 
 # Cloned reference docs (re-pull: git clone https://github.com/LEGO/LEGOEducation.git lego-docs)
 lego-docs/
+
+# Not pushed: compiled ESP32 firmware has the Wi-Fi passwords baked in
+**/esp32_plushie/build/
+# Not pushed: 102 MB, over GitHub's 100 MB file limit
+Betty Explained.mov
+# Not pushed: the course repo (github.com/chrisbuerginrogers/ME193-Robotics)
+ME193-Robotics/
+# Not pushed: its own repo (github.com/jmcphe01/minifig-detection)
+minifig-detection/

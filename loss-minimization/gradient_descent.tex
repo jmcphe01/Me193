@@ -1,0 +1,231 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[colorlinks=true,urlcolor=blue]{hyperref}
+\usepackage{parskip}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{black!25},
+  backgroundcolor=\color{black!3},
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false
+}
+
+\title{Gradient descent for a single neuron,\\with and without ReLU}
+\author{}
+\date{}
+
+\newcommand{\relu}{\operatorname{ReLU}}
+
+\begin{document}
+\maketitle
+\vspace{-2em}
+
+\section{Setup}
+
+The data is $N$ pairs $(x_i, y_i)$. One neuron has two parameters, a slope $m$ and an intercept $b$. It computes a weighted input
+\[
+  z_i = m x_i + b
+\]
+and then an output $a_i = f(z_i)$, where $f$ is the activation function. With no activation, $a_i = z_i$. With a ReLU, $a_i = \relu(z_i) = \max(0, z_i)$.
+
+The loss is the mean squared error with a factor of $\tfrac12$:
+\[
+  L = \frac{1}{2N}\sum_i (y_i - a_i)^2
+\]
+The $\tfrac12$ cancels the 2 that comes from differentiating the square, so the gradients below have no factor of 2. This is the same convention as the class spreadsheet and Python code (without the $\tfrac12$, the factor of 2 is absorbed into the learning rate).
+
+\section{Single neuron, no activation}
+
+Here $a_i = z_i = m x_i + b$.
+
+\textbf{Derivatives.} The chain rule splits each gradient into a part for the loss and a part for the neuron:
+\begin{align*}
+  \frac{\partial L}{\partial m}
+    &= \frac{1}{N}\sum_i
+       \underbrace{\frac{\partial L_i}{\partial a_i}}_{-(y_i - a_i)}\,
+       \underbrace{\frac{\partial a_i}{\partial z_i}}_{1}\,
+       \underbrace{\frac{\partial z_i}{\partial m}}_{x_i}
+     = -\frac{1}{N}\sum_i (y_i - m x_i - b)\,x_i \\[6pt]
+  \frac{\partial L}{\partial b}
+    &= \frac{1}{N}\sum_i
+       \underbrace{-(y_i - a_i)}_{\partial L_i/\partial a_i}\,
+       \underbrace{1}_{\partial a_i/\partial z_i}\,
+       \underbrace{1}_{\partial z_i/\partial b}
+     = -\frac{1}{N}\sum_i (y_i - m x_i - b)
+\end{align*}
+
+\textbf{Update.} Move each parameter a small step against its gradient, with learning rate $\alpha$:
+\[
+  m \leftarrow m - \alpha\,\frac{\partial L}{\partial m}
+  \qquad\qquad
+  b \leftarrow b - \alpha\,\frac{\partial L}{\partial b}
+\]
+
+\textbf{Algorithm.}
+\begin{enumerate}
+  \item Choose a starting $m$ and $b$.
+  \item Compute $z_i$ for every point.
+  \item Compute the loss.
+  \item Compute the two gradients.
+  \item Update $m$ and $b$.
+  \item Repeat for a fixed number of epochs.
+\end{enumerate}
+
+\textbf{Where it ends.} Setting both derivatives to zero gives the least-squares answer in closed form,
+\[
+  m = \frac{\overline{xy} - \bar x\,\bar y}{\overline{xx} - \bar x^{2}},
+  \qquad
+  b = \bar y - m\bar x,
+\]
+and gradient descent approaches this value. The code checks this against \texttt{np.polyfit}.
+
+\textbf{Centering $x$.} If the $x$ values are far from zero, a small change in $m$ moves the predictions a lot, so the learning rate has to be tiny and convergence is slow. With $\alpha = 0.05$ the raw wall data diverges. Subtracting the mean, $\hat x = x - \bar x$, fixes this. The fitted intercept $\hat b$ is then the height of the line at the middle of the data, and in the original units $b = \hat b - m\bar x$.
+
+\subsection*{Worked first step (wall data, $\alpha = 0.05$, start $m = b = 0$)}
+
+The wall data has 24 points with $\bar x = 9.667$ and $\bar y = 12.6875$.
+\begin{itemize}
+  \item At $m = b = 0$ every $z_i = 0$, so the error is just $y_i$.
+  \item $\partial L/\partial b = -\bar y = -12.6875$, so $b = 0 + 0.05 \times 12.6875 = 0.6344$.
+  \item $\partial L/\partial m = -\overline{\hat x\, y} = 15.646$, so $m = 0 - 0.05 \times 15.646 = -0.7823$.
+\end{itemize}
+
+The first 5 updates (these are the numbers in the spreadsheet):
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+Epoch & $m$ & $b$ & Loss \\
+\midrule
+0 & 0 & 0 & 125.776 \\
+1 & $-0.7823$ & 0.6344 & 106.701 \\
+2 & $-1.4353$ & 1.2370 & 91.795 \\
+3 & $-1.9804$ & 1.8096 & 79.952 \\
+4 & $-2.4353$ & 2.3535 & 70.385 \\
+5 & $-2.8151$ & 2.8702 & 62.533 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+After 200 epochs: $m = -4.7332$, $\hat b = 12.6871$, loss $8.262$. In the original $x$ this is $y = -4.7332\,x + 58.441$. \texttt{np.polyfit} gives slope $-4.7332$ and intercept $58.442$.
+
+\begin{center}
+\includegraphics[width=\textwidth]{linear_wall.png}
+\end{center}
+
+\section{Single neuron with a ReLU on the output}
+
+Now $a_i = \relu(z_i)$ with $z_i = m x_i + b$. The loss is the same, but there is one more link in the chain:
+\begin{align*}
+  \frac{\partial L}{\partial m}
+    &= \frac{1}{N}\sum_i
+       \underbrace{-(y_i - a_i)}_{\partial L_i/\partial a_i}\,
+       \underbrace{\relu'(z_i)}_{\partial a_i/\partial z_i}\,
+       \underbrace{x_i}_{\partial z_i/\partial m} \\[6pt]
+  \frac{\partial L}{\partial b}
+    &= \frac{1}{N}\sum_i -(y_i - a_i)\,\relu'(z_i)
+\end{align*}
+\[
+  \relu'(z) =
+  \begin{cases}
+    1 & z \ge 0 \\
+    0 & z < 0
+  \end{cases}
+\]
+
+The update rule is unchanged. The only difference from the previous section is the factor $\relu'(z_i)$:
+\begin{itemize}
+  \item A point with $z_i \ge 0$ (active) contributes exactly what it did without the ReLU.
+  \item A point with $z_i < 0$ (inactive) has output 0 and contributes nothing to either gradient. It cannot pull $m$ or $b$ while it stays inactive.
+\end{itemize}
+
+Two consequences:
+\begin{itemize}
+  \item The ReLU lets the neuron fit data that is flat at zero. A straight line cannot follow a flat section and a slope at once, so on such data the ReLU fits much better.
+  \item If $z_i < 0$ for every point, both gradients are 0 and the neuron stops learning. Starting at $m = b = 0$ avoids this here.
+\end{itemize}
+
+\textbf{Which data.} On the wall data, every prediction stays above zero (the smallest data value is 1), so $\relu'(z) = 1$ for every point and the ReLU gives exactly the same fit as the straight line. To show the ReLU doing something, this section uses a small made-up data set (13 points, not measured) that falls with $x$ and is flat at 0 from $x = 6$ on. $x$ is centered by subtracting 6.
+
+\subsection*{Worked first step ($\alpha = 0.05$, start $m = b = 0$)}
+
+\begin{itemize}
+  \item At $m = b = 0$ every $z_i = 0$, which counts as active, so all 13 points contribute.
+  \item $\partial L/\partial b = -\bar y = -3.277$, so $b = 0.1638$. $\partial L/\partial m = 14.138$, so $m = -0.7069$.
+  \item At epoch 1, $z_i = -0.7069\,\hat x_i + 0.1638$ is negative for the 6 points with $x \ge 7$. Only 7 points stay active. The flat points are already predicted as 0, so they stop contributing, and the 7 remaining points ($x$ from 0 to 6) set the slope and intercept.
+\end{itemize}
+
+\begin{center}
+\begin{tabular}{rrrrr}
+\toprule
+Epoch & $m$ & $b$ & Loss & Active points \\
+\midrule
+0 & 0 & 0 & 14.286 & 13 \\
+1 & $-0.7069$ & 0.1638 & 5.698 & 7 \\
+2 & $-1.1532$ & 0.2662 & 2.279 & 7 \\
+3 & $-1.4350$ & 0.3297 & 0.918 & 7 \\
+4 & $-1.6130$ & 0.3688 & 0.376 & 7 \\
+5 & $-1.7256$ & 0.3924 & 0.160 & 7 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+After 300 epochs: $m = -1.992$, $\hat b = 0.120$, loss $0.0074$. The loss does not reach 0 because the made-up data has a little noise on the sloped part.
+
+\begin{center}
+\includegraphics[width=\textwidth]{relu_clamped.png}
+\end{center}
+
+\section{The spreadsheet}
+
+\texttt{gradient\_descent\_5\_iterations.xlsx} has three sheets:
+\begin{itemize}
+  \item \textbf{Linear (wall data)} and \textbf{ReLU (clamped data)} use the layout from the class notes: one column per data point, and one block per epoch with the rows \emph{Epoch (m, b)}, \emph{guess}, \emph{db}, \emph{dm} and \emph{loss}. The ReLU sheet adds a row for $a = \relu(z)$, and its \emph{db} row multiplies by \texttt{IF(z>=0,1,0)}.
+  \item \textbf{Summary} lists $m$, $b$ and the loss for epochs 0 to 5, plus the intercept in the original $x$ units.
+\end{itemize}
+Each new $m$ and $b$ is \texttt{previous $-$ learning rate $\times$ AVERAGE(dm row)} (and the \texttt{db} row for $b$). The yellow cells are inputs: the data, the learning rate, the $x$ mean and the starting $m$ and $b$. Changing any of them recalculates the sheet. All formulas were recalculated outside Excel and match the Python for every update shown above.
+
+\section{The Python}
+
+The core of \texttt{gradient\_descent.py}, which produces both plots and the numbers above:
+
+\begin{lstlisting}[language=Python]
+import numpy as np
+
+def relu(z):
+    return np.maximum(z, 0.0)
+
+def relu_slope(z):
+    return (z >= 0).astype(float)      # ReLU'(z): 1 where z >= 0, else 0
+
+def gradient_descent(x, y, lr, epochs, m=0.0, b=0.0, use_relu=False):
+    history = []
+    for epoch in range(epochs + 1):
+        z = m * x + b                                  # forward: weighted input
+        a = relu(z) if use_relu else z                 # forward: activation
+        loss = 0.5 * np.mean((y - a) ** 2)             # loss
+        active = relu_slope(z) if use_relu else np.ones_like(z)
+        history.append((epoch, m, b, loss, int(active.sum())))
+        delta = -(y - a) * active                      # dL/dz for each point
+        dm = np.mean(delta * x)                        # dL/dm = mean(dL/dz * x)
+        db = np.mean(delta)                            # dL/db = mean(dL/dz * 1)
+        m -= lr * dm                                   # step downhill
+        b -= lr * db
+    return history
+
+# Wall data, x centred by subtracting its mean (this is what makes lr = 0.05 work)
+x = np.array([6,6,7,7,7,8,8,9,10,10] + [11]*14, dtype=float)
+y = np.array([32.5,29.5,25,23,21.5,21,20,19,17,15.5,
+              15.5,12,12,9.5,7.5,6,4.5,3.5,3,2,2,1,1,1])
+history = gradient_descent(x - x.mean(), y, lr=0.05, epochs=200)
+\end{lstlisting}
+
+\end{document}

@@ -16,7 +16,7 @@ def main() -> int:
     # Scan over BLE and connect to the first Single Motor found.
     # To target one specific motor, use its Connection Card instead:
     #   motor.connect(card_color=le.LEGO_COLOR_AZURE, card_serial="3683")
-    motor.connect()
+    motor.connect(card_color=le.LEGO_COLOR_ORANGE, card_serial="1129")
 
     if not motor.connected:
         print("Could not connect to a Single Motor. Is it powered on and nearby?")
